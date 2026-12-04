@@ -126,6 +126,41 @@ All user management is handled via `relay-admin.sh`:
 ./relay-admin.sh reset user@domain.com
 ```
 
+## Temporary smarthost (forward outbound mail through another server)
+
+Use it when this relay's IP is blacklisted and a clean server can relay for it
+while the listing is removed. It is reversible: `off` removes exactly what `on` added.
+
+```
+# Forward ALL outbound mail through another server (port defaults to 25)
+./relay-admin.sh smarthost on relay.example.net:2525 "Spamhaus listing"
+
+# Show the current state and the queue size
+./relay-admin.sh smarthost status
+
+# Back to direct delivery
+./relay-admin.sh smarthost off
+
+# Print the commands to prepare the remote server
+./relay-admin.sh smarthost help relay.example.net 2525
+```
+
+How it works:
+
+- `on` adds a block delimited by `# BEGIN SMARTHOST TEMP` / `# END SMARTHOST TEMP` with
+  `relayhost = [host]:port` to `postfix/main.cf`, keeps a backup (`main.cf.bak-smarthost-<timestamp>`),
+  and reloads Postfix. If the reload fails, the backup is restored automatically.
+- `on` refuses to run if the smarthost is already on, if `main.cf` already has a `relayhost`
+  outside the block, or if the remote port is not reachable from this server (use `-f` to force).
+- `off` removes the block, reloads Postfix and keeps a backup of the file as it was.
+- Domains listed in `postfix/transport` (for example slow providers) keep their own routing.
+- DKIM is signed here before forwarding, so it does not change. SPF is evaluated against the
+  smarthost's IP: check that the sending domains' SPF covers it, or DMARC alignment can still pass on DKIM alone.
+- The remote server needs a dedicated smtpd service that accepts only this relay's IP.
+  `smarthost help` prints the exact `master.cf` block and firewall rule to add (and to remove afterwards).
+  Do not widen `mynetworks` on a production mail server for this.
+- Before relying on it, send one test message to a mailbox you control and check SPF, DKIM and DMARC in the headers.
+
 ## Web Dashboard
 
 The webui (port 8080, typically reverse-proxied by a host nginx on its own
